@@ -82,6 +82,7 @@ const tv = {
         } else {
           setStatus('on', 'Connected');
           resolve(ws);
+          setTimeout(() => autoLoadApps(), 300);
         }
       };
       const timer = setTimeout(() => done(new Error(pairing
@@ -127,19 +128,28 @@ const tv = {
     ws.send(JSON.stringify(obj));
   },
 
-  // Ask the TV for its installed apps. Many TVs answer; some (like the 2020 T4600) stay silent.
-  async installedApps(timeoutMs = 5000) {
+  // Ask the TV for its installed apps. Older models answer ed.installedApp.get, 2020+ "Eden"
+  // models may answer ed.edenApp.get instead; we ask both and take the first real list.
+  async installedApps(timeoutMs = 6000) {
     await this.connect();
+    const parse = (msg) => {
+      const d = msg.data || {};
+      const arr = Array.isArray(d) ? d : Array.isArray(d.data) ? d.data : Array.isArray(d.apps) ? d.apps : [];
+      return arr.map((a) => ({ id: String(a.appId || a.id || ''), name: a.name || a.title || a.appName || '' }))
+        .filter((a) => a.id && a.name);
+    };
     return new Promise((resolve, reject) => {
       const done = (fn, v) => { clearTimeout(t); this.listeners.delete(l); fn(v); };
-      const t = setTimeout(() => done(reject, new Error('This TV did not send its app list. Use the common apps below, or add one by ID.')), timeoutMs);
+      const t = setTimeout(() => done(reject, new Error('This TV did not send its app list.')), timeoutMs);
       const l = (msg) => {
-        if (msg.event !== 'ed.installedApp.get') return;
-        const list = (msg.data && msg.data.data) || [];
-        done(resolve, list.map((a) => ({ id: String(a.appId), name: a.name })).filter((a) => a.id && a.name));
+        if (msg.event !== 'ed.installedApp.get' && msg.event !== 'ed.edenApp.get') return;
+        const list = parse(msg);
+        if (list.length) done(resolve, list);
       };
       this.listeners.add(l);
-      this.send({ method: 'ms.channel.emit', params: { event: 'ed.installedApp.get', to: 'host' } }).catch((e) => done(reject, e));
+      for (const event of ['ed.installedApp.get', 'ed.edenApp.get']) {
+        this.send({ method: 'ms.channel.emit', params: { event, to: 'host' } }).catch(() => {});
+      }
     });
   },
 
@@ -406,20 +416,21 @@ $('#setup').addEventListener('close', () => { refreshStatus(); if (cfg.token) tv
 
 
 // ---------- apps ----------
-// Common apps with known Tizen IDs. The first three were verified on the user's TV.
+// Fallback list for TVs that don't report their apps. Every ID here was checked against the
+// user's TV (GET :8001/api/v2/applications/<id> returned 200) on 2026-12-01.
 const COMMON_APPS = [
   { id: '111299001912', name: 'YouTube' },
   { id: '3201907018807', name: 'Netflix' },
   { id: '3201910019365', name: 'Prime Video' },
-  { id: '3201601007250', name: 'Hotstar' },
-  { id: '3201901017640', name: 'Disney+' },
-  { id: '3201606009684', name: 'Spotify' },
+  { id: '3201810017104', name: 'Zee5' },
   { id: '3201807016597', name: 'Apple TV' },
-  { id: '3201512006963', name: 'Plex' },
-  { id: 'org.tizen.browser', name: 'Browser' },
+  { id: '3201606009684', name: 'Spotify' },
+  { id: '3201908019041', name: 'Apple Music' },
+  { id: '3202302030097', name: 'Crunchyroll' },
+  { id: '3201907018784', name: 'Internet' },
 ];
-const appList = () => store.get('apps', null) || COMMON_APPS;
-const saveApps = (list) => store.set('apps', list);
+const appList = () => store.get('apps2', null) || COMMON_APPS;
+const saveApps = (list) => store.set('apps2', list);
 const APP_COLORS = ['#e11d48', '#dc2626', '#2563eb', '#0891b2', '#7c3aed', '#16a34a', '#475569', '#d97706', '#0ea5e9'];
 function appColor(name) { let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0; return APP_COLORS[h % APP_COLORS.length]; }
 function appsMsg(text, good) { const m = $('#appsMsg'); m.textContent = text || ''; m.className = 'msg' + (good ? ' good' : ' bad'); }
@@ -458,7 +469,7 @@ function renderApps() {
 
 $('#appsBtn').addEventListener('click', () => {
   if (!validIp(cfg.ip) || !cfg.token) { openSetup(); return; }
-  appsMsg('');
+  appsMsg(store.get('appsFromTv', false) ? 'Apps installed on your TV.' : 'Your TV doesn\'t share its app list, so these are apps known to be on it. Add others by ID.', true);
   $('#appGrid').classList.remove('editing');
   $('#appsEdit').textContent = 'Edit';
   renderApps();
@@ -474,22 +485,38 @@ $('#addAppBtn').addEventListener('click', () => {
   const id = $('#newAppId').value.trim();
   if (!name || !id) { appsMsg('Enter a name and an app ID.'); return; }
   saveApps([...appList().filter((a) => a.id !== id), { id, name }]);
+  store.set('customApps', [...(store.get('customApps', []) || []).filter((a) => a.id !== id), { id, name }]);
   $('#newAppName').value = ''; $('#newAppId').value = '';
   $('#addAppBox').open = false;
   renderApps();
   appsMsg(`Added ${name}.`, true);
 });
+// Right after connecting, ask the TV for its app list once per app start.
+let appsAsked = false;
+async function autoLoadApps() {
+  if (appsAsked) return;
+  appsAsked = true;
+  try {
+    const list = await tv.installedApps();
+    list.sort((a, b) => a.name.localeCompare(b.name));
+    // Keep apps the user added by hand.
+    const custom = (store.get('customApps', []) || []).filter((c) => !list.some((a) => a.id === c.id));
+    saveApps([...list, ...custom]);
+    store.set('appsFromTv', true);
+    if ($('#apps').open) renderApps();
+  } catch { store.set('appsFromTv', false); }
+}
+
 $('#loadApps').addEventListener('click', async () => {
   const btn = $('#loadApps');
   btn.disabled = true; appsMsg('Asking the TV for its apps…', true);
   try {
     const list = await tv.installedApps();
-    if (!list.length) throw new Error('The TV sent an empty list.');
     list.sort((a, b) => a.name.localeCompare(b.name));
     saveApps(list);
     renderApps();
     appsMsg(`Loaded ${list.length} apps from the TV.`, true);
-  } catch (e) { appsMsg(e.message); }
+  } catch (e) { appsMsg(e.message + ' Showing apps known to be on it instead.'); }
   finally { btn.disabled = false; }
 });
 
