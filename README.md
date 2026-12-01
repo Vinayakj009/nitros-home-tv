@@ -5,6 +5,7 @@ A phone remote for Samsung Smart TVs (Tizen, 2016+) that runs entirely in the br
 - D-pad, OK, Back, Home, Play, Pause, Volume −/+, Mute. Arrow and volume keys repeat while held.
 - Keeps the screen awake while the app is open (Screen Wake Lock API).
 - Setup asks for Chrome's local network access first, then searches the Wi-Fi (port 8001 on the local /24) for Samsung TVs. Tap a TV to pair. The IP box only appears if no TV is found.
+- **Apps**: one-tap launch for common apps (YouTube, Netflix, Prime Video, Hotstar…), add your own by app ID, or "Load list from TV" on models that report installed apps.
 - Installable (manifest + service worker). Pairing is stored in this browser only.
 
 Desktop keys: arrows, Enter, Backspace/Esc = Back, H = Home, P = Play, K = Pause.

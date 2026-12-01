@@ -26,6 +26,7 @@
     <div class="row top">
       <button class="key small" data-key="KEY_RETURN" aria-label="Back">↩<span>Back</span></button>
       <button class="key small" data-key="KEY_HOME" aria-label="Home">⌂<span>Home</span></button>
+      <button class="key small" id="appsBtn" aria-label="Apps">▦<span>Apps</span></button>
     </div>
 
     <div class="dpad">
@@ -122,6 +123,31 @@
       </details>
 
       <div class="actions end"><button type="button" id="closeSetup">Close</button></div>
+    </div>
+  </dialog>
+
+  <!-- Apps -->
+  <dialog id="apps">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>Apps</h2>
+        <button type="button" class="link-btn" id="appsEdit">Edit</button>
+      </div>
+      <div id="appGrid" class="app-grid"></div>
+      <p id="appsMsg" class="msg" role="status"></p>
+
+      <details id="addAppBox">
+        <summary>Add an app</summary>
+        <label>Name <input id="newAppName" autocomplete="off" placeholder="e.g. Hotstar"></label>
+        <label>App ID <input id="newAppId" autocomplete="off" placeholder="e.g. 3201601007250"></label>
+        <p class="hint">Samsung app IDs are listed online (search "Samsung Tizen app ID" plus the app name).</p>
+        <div class="actions"><button type="button" class="primary" id="addAppBtn">Add</button></div>
+      </details>
+
+      <div class="actions end">
+        <button type="button" id="loadApps">Load list from TV</button>
+        <button type="button" id="closeApps">Close</button>
+      </div>
     </div>
   </dialog>
 

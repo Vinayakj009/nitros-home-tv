@@ -117,3 +117,23 @@ details[open] { display: grid; gap: 12px; }
   font-size: 14px; max-width: calc(100% - 32px); z-index: 10;
 }
 details summary:focus:not(:focus-visible) { outline: none; }
+
+.sheet-head { display: flex; align-items: center; justify-content: space-between; }
+.link-btn { background: none; border: 0; color: #7fb0ff; cursor: pointer; padding: 4px; font-size: 15px; }
+.app-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.app-tile {
+  position: relative; background: var(--bg); border: 1px solid #333846; border-radius: 14px;
+  padding: 14px 6px; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer;
+  min-height: 84px; font-size: 13px; text-align: center; overflow-wrap: anywhere;
+}
+.app-tile:active { background: var(--key-down); }
+.app-tile .badge-ico {
+  width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
+  font-weight: 700; font-size: 16px; color: #fff;
+}
+.app-tile .del {
+  position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--bad); color: #fff; border: 0; font-size: 13px; line-height: 22px; padding: 0; cursor: pointer;
+}
+.app-grid:not(.editing) .del { display: none; }
+.msg.good { color: var(--ok); }

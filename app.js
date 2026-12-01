@@ -43,6 +43,7 @@ function toast(text) {
 const tv = {
   ws: null,
   ready: null,
+  listeners: new Set(),
 
   url(withToken) {
     let u = `wss://${cfg.ip}:8002/api/v2/channels/samsung.remote.control?name=${encodeURIComponent(b64(cfg.name))}`;
@@ -90,6 +91,7 @@ const tv = {
       ws.onopen = () => { opened = true; };
       ws.onmessage = (e) => {
         let msg; try { msg = JSON.parse(e.data); } catch { return; }
+        for (const l of this.listeners) { try { l(msg); } catch {} }
         if (msg.event === 'ms.channel.connect') {
           const token = msg.data && msg.data.token;
           if (token) cfg.token = String(token);
@@ -118,6 +120,43 @@ const tv = {
     });
     this.ready.catch(() => {});
     return this.ready;
+  },
+
+  async send(obj) {
+    const ws = await this.connect();
+    ws.send(JSON.stringify(obj));
+  },
+
+  // Ask the TV for its installed apps. Many TVs answer; some (like the 2020 T4600) stay silent.
+  async installedApps(timeoutMs = 5000) {
+    await this.connect();
+    return new Promise((resolve, reject) => {
+      const done = (fn, v) => { clearTimeout(t); this.listeners.delete(l); fn(v); };
+      const t = setTimeout(() => done(reject, new Error('This TV did not send its app list. Use the common apps below, or add one by ID.')), timeoutMs);
+      const l = (msg) => {
+        if (msg.event !== 'ed.installedApp.get') return;
+        const list = (msg.data && msg.data.data) || [];
+        done(resolve, list.map((a) => ({ id: String(a.appId), name: a.name })).filter((a) => a.id && a.name));
+      };
+      this.listeners.add(l);
+      this.send({ method: 'ms.channel.emit', params: { event: 'ed.installedApp.get', to: 'host' } }).catch((e) => done(reject, e));
+    });
+  },
+
+  // Open an app by ID. The REST call (POST :8001) is what worked on this TV; the TV sends no
+  // CORS headers so we can't read the answer, only fire it. The websocket launch is a fallback
+  // that other models accept.
+  async launch(appId) {
+    let restOk = false;
+    try {
+      await fetch(`http://${cfg.ip}:8001/api/v2/applications/${encodeURIComponent(appId)}`,
+        { method: 'POST', mode: 'no-cors', targetAddressSpace: 'local', cache: 'no-store' });
+      restOk = true;
+    } catch {}
+    if (!restOk) {
+      await this.send({ method: 'ms.channel.emit',
+        params: { event: 'ed.apps.launch', to: 'host', data: { appId, action_type: 'DEEP_LINK' } } });
+    }
   },
 
   async sendKey(key, cmd = 'Click') {
@@ -160,7 +199,7 @@ document.querySelectorAll('.key[data-key]').forEach((btn) => {
 const keyMap = { ArrowUp: 'KEY_UP', ArrowDown: 'KEY_DOWN', ArrowLeft: 'KEY_LEFT', ArrowRight: 'KEY_RIGHT',
   Enter: 'KEY_ENTER', Backspace: 'KEY_RETURN', Escape: 'KEY_RETURN', h: 'KEY_HOME', p: 'KEY_PLAY', k: 'KEY_PAUSE' };
 document.addEventListener('keydown', (e) => {
-  if ($('#setup').open || e.metaKey || e.ctrlKey || e.altKey) return;
+  if ($('#setup').open || $('#apps').open || e.metaKey || e.ctrlKey || e.altKey) return;
   const k = keyMap[e.key];
   if (k) { e.preventDefault(); press(k); }
 });
@@ -364,6 +403,95 @@ $('#statusBtn').addEventListener('click', () => {
   else openSetup();
 });
 $('#setup').addEventListener('close', () => { refreshStatus(); if (cfg.token) tv.connect().catch(() => {}); });
+
+
+// ---------- apps ----------
+// Common apps with known Tizen IDs. The first three were verified on the user's TV.
+const COMMON_APPS = [
+  { id: '111299001912', name: 'YouTube' },
+  { id: '3201907018807', name: 'Netflix' },
+  { id: '3201910019365', name: 'Prime Video' },
+  { id: '3201601007250', name: 'Hotstar' },
+  { id: '3201901017640', name: 'Disney+' },
+  { id: '3201606009684', name: 'Spotify' },
+  { id: '3201807016597', name: 'Apple TV' },
+  { id: '3201512006963', name: 'Plex' },
+  { id: 'org.tizen.browser', name: 'Browser' },
+];
+const appList = () => store.get('apps', null) || COMMON_APPS;
+const saveApps = (list) => store.set('apps', list);
+const APP_COLORS = ['#e11d48', '#dc2626', '#2563eb', '#0891b2', '#7c3aed', '#16a34a', '#475569', '#d97706', '#0ea5e9'];
+function appColor(name) { let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0; return APP_COLORS[h % APP_COLORS.length]; }
+function appsMsg(text, good) { const m = $('#appsMsg'); m.textContent = text || ''; m.className = 'msg' + (good ? ' good' : ' bad'); }
+
+function renderApps() {
+  const grid = $('#appGrid');
+  grid.innerHTML = '';
+  appList().forEach((app) => {
+    const tile = document.createElement('div');
+    tile.className = 'app-tile';
+    tile.setAttribute('role', 'button');
+    tile.tabIndex = 0;
+    tile.innerHTML = '<span class="badge-ico"></span><span class="nm"></span><button type="button" class="del" aria-label="Remove">✕</button>';
+    tile.querySelector('.badge-ico').textContent = app.name.trim().charAt(0).toUpperCase();
+    tile.querySelector('.badge-ico').style.background = appColor(app.name);
+    tile.querySelector('.nm').textContent = app.name;
+    tile.querySelector('.del').onclick = (e) => {
+      e.stopPropagation();
+      saveApps(appList().filter((a) => a.id !== app.id));
+      renderApps();
+    };
+    const open = async () => {
+      if (grid.classList.contains('editing')) return;
+      if (cfg.haptic && navigator.vibrate) navigator.vibrate(12);
+      appsMsg(`Opening ${app.name}…`, true);
+      try {
+        await tv.launch(app.id);
+        $('#apps').close();
+      } catch (e) { appsMsg(e.message); }
+    };
+    tile.onclick = open;
+    tile.onkeydown = (e) => { if (e.key === 'Enter') open(); };
+    grid.appendChild(tile);
+  });
+}
+
+$('#appsBtn').addEventListener('click', () => {
+  if (!validIp(cfg.ip) || !cfg.token) { openSetup(); return; }
+  appsMsg('');
+  $('#appGrid').classList.remove('editing');
+  $('#appsEdit').textContent = 'Edit';
+  renderApps();
+  $('#apps').showModal();
+});
+$('#appsEdit').addEventListener('click', () => {
+  const on = $('#appGrid').classList.toggle('editing');
+  $('#appsEdit').textContent = on ? 'Done' : 'Edit';
+});
+$('#closeApps').addEventListener('click', () => $('#apps').close());
+$('#addAppBtn').addEventListener('click', () => {
+  const name = $('#newAppName').value.trim();
+  const id = $('#newAppId').value.trim();
+  if (!name || !id) { appsMsg('Enter a name and an app ID.'); return; }
+  saveApps([...appList().filter((a) => a.id !== id), { id, name }]);
+  $('#newAppName').value = ''; $('#newAppId').value = '';
+  $('#addAppBox').open = false;
+  renderApps();
+  appsMsg(`Added ${name}.`, true);
+});
+$('#loadApps').addEventListener('click', async () => {
+  const btn = $('#loadApps');
+  btn.disabled = true; appsMsg('Asking the TV for its apps…', true);
+  try {
+    const list = await tv.installedApps();
+    if (!list.length) throw new Error('The TV sent an empty list.');
+    list.sort((a, b) => a.name.localeCompare(b.name));
+    saveApps(list);
+    renderApps();
+    appsMsg(`Loaded ${list.length} apps from the TV.`, true);
+  } catch (e) { appsMsg(e.message); }
+  finally { btn.disabled = false; }
+});
 
 // ---------- start ----------
 refreshStatus();
