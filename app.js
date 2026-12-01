@@ -202,7 +202,7 @@ async function reach(url, ms, local = true) {
     return true;
   } catch { return false; } finally { clearTimeout(t); }
 }
-const probe = (ip, ms = 1500) => reach(`http://${ip}:8001/api/v2/`, ms);
+const probe = (ip, ms = 3000) => reach(`http://${ip}:8001/api/v2/`, ms);
 // True once this browser trusts the TV's self-signed certificate (needed for the wss remote).
 const certOk = (ip) => reach(`https://${ip}:8002/api/v2/`, 5000, false);
 
@@ -212,15 +212,22 @@ async function lnaState() {
 }
 
 // Returns a list of IPs answering like a Samsung TV. status(text) reports progress.
+// Sweeping a subnet we're not on is costly: every probe hangs until the browser gives up and
+// ties up a connection, which starves the real sweep. So first find which subnet we're on by
+// asking each candidate router (x.x.x.1, port 80) and only sweep the one(s) that answer.
 async function scan(status) {
   const known = validIp(cfg.ip) ? cfg.ip : '';
-  const bases = [...new Set([known && known.split('.').slice(0, 3).join('.'),
-    '192.168.1', '192.168.0', '192.168.29', '10.0.0'].filter(Boolean))];
-  const found = [];
-
-  // 2. Last known TV first.
   if (known && await probe(known, 3000)) return [known];
-  // 3. Sweep the likely /24s, stopping at the first that has a TV.
+
+  const candidates = [...new Set([known && known.split('.').slice(0, 3).join('.'),
+    '192.168.1', '192.168.0', '192.168.29', '192.168.31', '192.168.2', '192.168.10',
+    '192.168.100', '10.0.0', '10.0.1', '10.1.1'].filter(Boolean))];
+  status('Looking for your Wi-Fi network…');
+  const answers = await Promise.all(candidates.map((b) => reach(`http://${b}.1/`, 2500)));
+  let bases = candidates.filter((_, i) => answers[i]);
+  if (!bases.length) bases = [candidates[0]];
+
+  const found = [];
   for (const base of bases) {
     status(`Looking for Samsung TVs on your Wi-Fi… (${base}.x)`);
     const ips = Array.from({ length: 254 }, (_, i) => `${base}.${i + 1}`);
@@ -231,7 +238,7 @@ async function scan(status) {
         if (await probe(ip)) found.push(ip);
       }
     };
-    await Promise.all(Array.from({ length: 64 }, worker));
+    await Promise.all(Array.from({ length: 32 }, worker));
     if (found.length) break;
   }
   return found.sort((a, b) => +a.split('.')[3] - +b.split('.')[3]);

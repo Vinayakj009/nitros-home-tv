@@ -4,7 +4,7 @@ A phone remote for Samsung Smart TVs (Tizen, 2016+) that runs entirely in the br
 
 - D-pad, OK, Back, Home, Play, Pause, Volume −/+, Mute. Arrow and volume keys repeat while held.
 - Keeps the screen awake while the app is open (Screen Wake Lock API).
-- "Find TV on my network" probes port 8001 on the local /24 and asks for Chrome's local network access permission. You can always type the IP instead.
+- Setup asks for Chrome's local network access first, then searches the Wi-Fi (port 8001 on the local /24) for Samsung TVs. Tap a TV to pair. The IP box only appears if no TV is found.
 - Installable (manifest + service worker). Pairing is stored in this browser only.
 
 Desktop keys: arrows, Enter, Backspace/Esc = Back, H = Home, P = Play, K = Pause.
@@ -17,10 +17,13 @@ First connect shows Allow/Deny on the TV; the token from `ms.channel.connect` is
 
 ## Setup on each phone or computer
 
-1. Host these files on any **https** address (GitHub Pages, Netlify, Cloudflare Pages) and open it. `http://localhost` also works for testing on a computer.
-2. Open `https://<tv-ip>:8002/` once in the same browser and accept the certificate warning (Advanced → Proceed). Without this the browser refuses the TV's secure connection. The settings sheet has a link to it.
-3. Press **Pair** and choose **Allow** on the TV within about 30 seconds.
-4. Add to home screen.
+Live at https://vinayakj009.github.io/nitros-home-tv/ (Chrome on Android or desktop).
+
+1. Open the link. Tap **Allow local network access**, then **Allow** in Chrome's prompt.
+2. The app searches and lists your TV. Tap it.
+3. The first time on each device, the app asks you to open the TV's secure page and choose *Advanced → Proceed*, so the browser trusts the TV's self-signed certificate. Come back and tap *Try again*.
+4. Choose **Allow** on the TV within about 30 seconds.
+5. Add to home screen.
 
 ## Known limits
 
