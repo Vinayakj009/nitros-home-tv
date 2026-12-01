@@ -428,8 +428,15 @@ const COMMON_APPS = [
   { id: '3201908019041', name: 'Apple Music' },
   { id: '3202302030097', name: 'Crunchyroll' },
   { id: '3201907018784', name: 'Internet' },
+  { id: '3201711015117', name: 'JioHotstar' },
 ];
 const appList = () => store.get('apps2', null) || COMMON_APPS;
+// One-time: add JioHotstar to lists saved before it was known.
+if (!store.get('mig.jio', false)) {
+  const saved = store.get('apps2', null);
+  if (saved && !saved.some((a) => a.id === '3201711015117')) store.set('apps2', [...saved, { id: '3201711015117', name: 'JioHotstar' }]);
+  store.set('mig.jio', true);
+}
 const saveApps = (list) => store.set('apps2', list);
 const APP_COLORS = ['#e11d48', '#dc2626', '#2563eb', '#0891b2', '#7c3aed', '#16a34a', '#475569', '#d97706', '#0ea5e9'];
 function appColor(name) { let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0; return APP_COLORS[h % APP_COLORS.length]; }
