@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>TV Remote</title>
+  <meta name="theme-color" content="#14161c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <button id="statusBtn" class="status" aria-label="Connection status">
+      <span class="dot" id="dot"></span><span id="statusText">Not set up</span>
+    </button>
+    <span id="wakeBadge" class="badge" hidden title="Screen stays on while the app is open">☀ Awake</span>
+    <button id="setupBtn" class="icon-btn" aria-label="Settings">⚙</button>
+  </header>
+
+  <!-- Remote -->
+  <main id="remote" class="remote">
+    <div class="row top">
+      <button class="key small" data-key="KEY_RETURN" aria-label="Back">↩<span>Back</span></button>
+      <button class="key small" data-key="KEY_HOME" aria-label="Home">⌂<span>Home</span></button>
+    </div>
+
+    <div class="dpad">
+      <button class="key dir up" data-key="KEY_UP" data-repeat aria-label="Up">▲</button>
+      <button class="key dir left" data-key="KEY_LEFT" data-repeat aria-label="Left">◀</button>
+      <button class="key ok" data-key="KEY_ENTER" aria-label="OK">OK</button>
+      <button class="key dir right" data-key="KEY_RIGHT" data-repeat aria-label="Right">▶</button>
+      <button class="key dir down" data-key="KEY_DOWN" data-repeat aria-label="Down">▼</button>
+    </div>
+
+    <div class="row media">
+      <button class="key" data-key="KEY_PLAY" aria-label="Play">▶<span>Play</span></button>
+      <button class="key" data-key="KEY_PAUSE" aria-label="Pause">❚❚<span>Pause</span></button>
+    </div>
+
+    <div class="row volume">
+      <button class="key" data-key="KEY_VOLDOWN" data-repeat aria-label="Volume down">−<span>Vol</span></button>
+      <button class="key" data-key="KEY_MUTE" aria-label="Mute">🔇<span>Mute</span></button>
+      <button class="key" data-key="KEY_VOLUP" data-repeat aria-label="Volume up">+<span>Vol</span></button>
+    </div>
+  </main>
+
+  <!-- Setup -->
+  <dialog id="setup">
+    <form method="dialog" class="sheet" id="setupForm">
+      <h2>Connect to your Samsung TV</h2>
+
+      <label>TV IP address
+        <input id="ip" inputmode="decimal" autocomplete="off" placeholder="192.168.1.4" pattern="^\d{1,3}(\.\d{1,3}){3}$">
+      </label>
+
+      <div class="actions">
+        <button type="button" id="scanBtn">Find TV on my network</button>
+      </div>
+      <div id="scanOut" class="scan" hidden></div>
+
+      <ol class="steps">
+        <li><b>Accept the TV's certificate once on this device.</b>
+          <a id="certLink" href="#" target="_blank" rel="noopener">Open the TV's secure page</a>,
+          choose <i>Advanced → Proceed</i>, then come back.</li>
+        <li><b>Pair.</b> Press Pair, then choose <i>Allow</i> on the TV within 30 seconds.</li>
+      </ol>
+
+      <div class="actions">
+        <button type="button" id="pairBtn" class="primary">Pair</button>
+        <button type="button" id="forgetBtn">Forget pairing</button>
+      </div>
+      <p id="setupMsg" class="msg" role="status"></p>
+
+      <details>
+        <summary>Advanced</summary>
+        <label>Name shown on the TV
+          <input id="name" autocomplete="off" placeholder="TV Remote PWA">
+        </label>
+        <label class="check"><input type="checkbox" id="wakeOpt" checked> Keep the screen on while the app is open</label>
+        <label class="check"><input type="checkbox" id="hapticOpt" checked> Vibrate on key press</label>
+        <p class="hint">Pairing is saved in this browser only. Changing the name means pairing again.</p>
+      </details>
+
+      <div class="actions end">
+        <button value="close" id="closeSetup">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="alert" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
