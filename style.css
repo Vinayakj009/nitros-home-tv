@@ -92,11 +92,28 @@ a { color: #7fb0ff; }
 .hint { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
 details summary { cursor: pointer; color: var(--muted); font-size: 14px; }
 details[open] { display: grid; gap: 12px; }
-.scan { font-size: 14px; display: grid; gap: 6px; }
-.scan button { text-align: left; background: var(--bg); border: 1px solid #333846; border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+.state { display: flex; flex-direction: column; gap: 12px; }
+.state[hidden] { display: none; }
+.lead { margin: 0; font-size: 16px; color: var(--text); }
+.lead.good { color: var(--ok); }
+.tv-list { display: grid; gap: 8px; }
+.tv-list button {
+  display: flex; align-items: center; gap: 12px; text-align: left; width: 100%;
+  background: var(--bg); border: 1px solid #333846; border-radius: 12px; padding: 14px; cursor: pointer;
+}
+.tv-list button:active { background: var(--key-down); }
+.tv-list .tv-ico { font-size: 22px; }
+.tv-list small { display: block; color: var(--muted); font-size: 13px; }
+.spinner {
+  width: 28px; height: 28px; border-radius: 50%; border: 3px solid #333846; border-top-color: var(--accent);
+  animation: spin .9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
 
 .toast {
   position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   background: #2b1d1d; color: #ffd0d0; border: 1px solid #5a2a2a; padding: 10px 14px; border-radius: 12px;
   font-size: 14px; max-width: calc(100% - 32px); z-index: 10;
 }
+details summary:focus:not(:focus-visible) { outline: none; }

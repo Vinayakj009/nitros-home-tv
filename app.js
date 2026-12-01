@@ -38,11 +38,6 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (t.hidden = true), 5000);
 }
-function setupMsg(text, kind) {
-  const m = $('#setupMsg');
-  m.textContent = text || '';
-  m.className = 'msg ' + (kind || '');
-}
 
 // ---------- TV connection ----------
 const tv = {
@@ -64,7 +59,7 @@ const tv = {
   // pairing=true allows the 30 s Allow/Deny prompt on the TV.
   connect({ pairing = false } = {}) {
     if (!validIp(cfg.ip)) return Promise.reject(new Error('Set the TV IP address first.'));
-    if (!pairing && !cfg.token) return Promise.reject(new Error('Not paired yet. Open settings and press Pair.'));
+    if (!pairing && !cfg.token) return Promise.reject(new Error('Not connected to a TV yet. Tap the status at the top to set up.'));
     if (this.ready && this.ws && this.ws.readyState === WebSocket.OPEN) return this.ready;
     this.close();
 
@@ -89,7 +84,7 @@ const tv = {
         }
       };
       const timer = setTimeout(() => done(new Error(pairing
-        ? 'The TV did not answer. If no prompt appeared, turn the TV off and on, or change the name under Advanced, and pair again.'
+        ? 'The TV did not answer. If no prompt appeared, tap your TV again. If it still doesn\'t appear, turn the TV off and on.'
         : 'The TV did not answer. Is it on?')), pairing ? 40000 : 8000);
 
       ws.onopen = () => { opened = true; };
@@ -101,9 +96,9 @@ const tv = {
           done();
         } else if (msg.event === 'ms.channel.unauthorized') {
           cfg.token = '';
-          done(new Error('The TV refused this remote. On the TV: Settings > General > External Device Manager > Device Connection Manager > Device List, remove or allow it, then pair again.'));
+          done(new Error('The TV refused this remote. On the TV: Settings > General > External Device Manager > Device Connection Manager > Device List, remove or allow it, then try again.'));
         } else if (msg.event === 'ms.channel.timeOut') {
-          done(new Error('Nobody pressed Allow on the TV in time. Press Pair and try again.'));
+          done(new Error('Nobody pressed Allow on the TV in time. Tap your TV to try again.'));
         }
       };
       ws.onerror = () => {};
@@ -114,7 +109,7 @@ const tv = {
           // this happens within a few hundred ms and the browser gives no detail.
           const quick = Date.now() - started < 3000 && !opened;
           done(new Error(quick
-            ? 'Could not open a secure connection to the TV. Accept the TV certificate (step 1 in settings) and check the TV is on.'
+            ? 'Could not open a secure connection to the TV. Check it is on, then open setup and try again.'
             : `The TV closed the connection (code ${e.code}).`));
         } else {
           setStatus('off', 'Disconnected');
@@ -194,128 +189,179 @@ document.addEventListener('pointerdown', () => { if (cfg.wake && !wakeLock) upda
 
 // ---------- finding the TV ----------
 // Browsers can't do mDNS, so we probe http://<x>:8001/api/v2/ across the /24.
-// In Chrome this triggers the "Access other devices on your local network" permission
-// prompt; targetAddressSpace:'local' lets an https page make these http requests.
-async function probe(ip, ms = 1500) {
+// Chrome asks "Access other devices on your local network?" on the first request;
+// targetAddressSpace:'local' lets an https page make these http requests.
+// Samsung TVs send no CORS headers, so we only learn that something answered (opaque response).
+async function reach(url, ms, local = true) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms);
-  const url = `http://${ip}:8001/api/v2/`;
   try {
-    try {
-      const r = await fetch(url, { signal: ctl.signal, targetAddressSpace: 'local', cache: 'no-store' });
-      const j = await r.json();
-      const d = j.device || {};
-      return { ip, name: d.name || j.name || 'Samsung TV', model: d.modelName || '', samsung: true };
-    } catch (e) {
-      if (ctl.signal.aborted) return null;
-      // CORS blocked the readable request; an opaque answer still means something is there.
-      await fetch(url, { signal: ctl.signal, mode: 'no-cors', targetAddressSpace: 'local', cache: 'no-store' });
-      return { ip, name: 'Device answering on port 8001 (probably a Samsung TV)', samsung: false };
-    }
-  } catch { return null; } finally { clearTimeout(t); }
+    const opts = { signal: ctl.signal, mode: 'no-cors', cache: 'no-store' };
+    if (local) opts.targetAddressSpace = 'local'; // lets an https page call http:// on the LAN
+    await fetch(url, opts);
+    return true;
+  } catch { return false; } finally { clearTimeout(t); }
+}
+const probe = (ip, ms = 1500) => reach(`http://${ip}:8001/api/v2/`, ms);
+// True once this browser trusts the TV's self-signed certificate (needed for the wss remote).
+const certOk = (ip) => reach(`https://${ip}:8002/api/v2/`, 5000, false);
+
+async function lnaState() {
+  try { return (await navigator.permissions.query({ name: 'local-network-access' })).state; }
+  catch { return 'unknown'; }
 }
 
-async function scan() {
-  const out = $('#scanOut');
-  const btn = $('#scanBtn');
-  out.hidden = false; btn.disabled = true;
-  const typed = $('#ip').value.trim();
-  const bases = validIp(typed) ? [typed.split('.').slice(0, 3).join('.')] : ['192.168.1', '192.168.0', '10.0.0'];
+// Returns a list of IPs answering like a Samsung TV. status(text) reports progress.
+async function scan(status) {
+  const known = validIp(cfg.ip) ? cfg.ip : '';
+  const bases = [...new Set([known && known.split('.').slice(0, 3).join('.'),
+    '192.168.1', '192.168.0', '192.168.29', '10.0.0'].filter(Boolean))];
   const found = [];
-  try {
-    for (const base of bases) {
-      out.textContent = `Looking on ${base}.x … (allow local network access if your browser asks)`;
-      const ips = Array.from({ length: 254 }, (_, i) => `${base}.${i + 1}`);
-      let idx = 0;
-      const worker = async () => {
-        while (idx < ips.length) {
-          const r = await probe(ips[idx++]);
-          if (r) { found.push(r); render(); }
-        }
-      };
-      await Promise.all(Array.from({ length: 32 }, worker));
-      if (found.length) break;
-    }
-  } finally { btn.disabled = false; }
 
-  function render() {
-    out.innerHTML = '';
-    found.sort((a, b) => b.samsung - a.samsung).forEach((r) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = `${r.ip}  ·  ${r.name}${r.model ? ' ' + r.model : ''}`;
-      b.onclick = () => { $('#ip').value = r.ip; saveSetup(); out.hidden = true; };
-      out.appendChild(b);
-    });
+  // 2. Last known TV first.
+  if (known && await probe(known, 3000)) return [known];
+  // 3. Sweep the likely /24s, stopping at the first that has a TV.
+  for (const base of bases) {
+    status(`Looking for Samsung TVs on your Wi-Fi… (${base}.x)`);
+    const ips = Array.from({ length: 254 }, (_, i) => `${base}.${i + 1}`);
+    let idx = 0;
+    const worker = async () => {
+      while (idx < ips.length) {
+        const ip = ips[idx++];
+        if (await probe(ip)) found.push(ip);
+      }
+    };
+    await Promise.all(Array.from({ length: 64 }, worker));
+    if (found.length) break;
   }
-  if (!found.length) {
-    out.textContent = 'No TV found. Your browser may not allow scanning, or local network access was blocked. Type the IP instead (on the TV: Settings > General > Network > Network Status > IP Settings).';
-  } else render();
+  return found.sort((a, b) => +a.split('.')[3] - +b.split('.')[3]);
 }
 
-// ---------- setup dialog ----------
-function fillSetup() {
+// ---------- setup flow ----------
+// Search -> (found) tap a TV -> trust check -> Allow on TV -> done
+//        -> (none)  type IP  -> same
+let lastList = 'stManual';
+function show(id) {
+  document.querySelectorAll('#setup .state').forEach((el) => (el.hidden = el.id !== id));
+  if (id === 'stFound' || id === 'stManual') lastList = id;
+}
+function setupMsg(text) { $('#setupMsg').textContent = text || ''; }
+
+// Step 0: local network permission. Asked on a tap, before any scanning.
+async function askPermission() {
+  setupMsg('');
+  const btn = $('#askPermission');
+  btn.disabled = true; btn.textContent = 'Waiting for your answer…';
+  // Any local request makes Chrome show the prompt; it is held until answered.
+  await probe(validIp(cfg.ip) ? cfg.ip : '192.168.1.1', 60000);
+  btn.disabled = false; btn.textContent = 'Allow local network access';
+  const st = await lnaState();
+  if (st === 'granted' || st === 'unknown') return startSearch();
   $('#ip').value = cfg.ip;
+  show('stManual');
+  $('#manualWhy').textContent = 'Local network access was not allowed, so the app can\'t search.';
+  setupMsg(st === 'denied' ? 'To search later, allow it in site settings (the icon left of the address bar).' : '');
+}
+
+async function startSearch() {
+  setupMsg('');
+  const st = await lnaState();
+  if (st === 'prompt') { show('stPermission'); return; }
+  if (st === 'denied') {
+    $('#ip').value = cfg.ip;
+    show('stManual');
+    $('#manualWhy').textContent = 'Local network access is blocked for this site, so the app can\'t search.';
+    setupMsg('Allow it in site settings (the icon left of the address bar), or type the IP.');
+    return;
+  }
+  show('stSearch');
+  $('#scanStatus').textContent = 'Looking for Samsung TVs on your Wi-Fi…';
+  let found = [];
+  try { found = await scan((t) => ($('#scanStatus').textContent = t)); }
+  catch (e) { setupMsg(e.message); }
+  if (!found.length) {
+    $('#ip').value = cfg.ip;
+    $('#manualWhy').textContent = 'No TV found on this network.';
+    show('stManual');
+    return;
+  }
+  const list = $('#tvList');
+  list.innerHTML = '';
+  found.forEach((ip) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = '<span class="tv-ico">📺</span><span><span class="t"></span><small>Samsung TV</small></span>';
+    b.querySelector('.t').textContent = ip;
+    b.onclick = () => connectTo(ip);
+    list.appendChild(b);
+  });
+  show('stFound');
+}
+
+async function connectTo(ip) {
+  setupMsg('');
+  if (!validIp(ip)) { setupMsg('That doesn\'t look like an IP address, e.g. 192.168.1.4.'); return; }
+  if (ip !== cfg.ip) { tv.close(); store.set('ip', ip); }
+  $('#certLink').href = `https://${ip}:8002/`;
+  if (!(await certOk(ip))) {
+    if (!(await probe(ip, 3000)) && !(await reach(`https://${ip}:8002/`, 3000, false).catch(() => false))) { show(lastList); setupMsg(`No TV answered at ${ip}. Is it on?`); return; }
+    show('stCert');
+    return;
+  }
+  show(cfg.token ? 'stSearch' : 'stPairing');
+  if (cfg.token) $('#scanStatus').textContent = 'Connecting…';
+  try {
+    tv.close();
+    await tv.connect({ pairing: true });
+    $('#doneText').textContent = `Connected to the TV at ${ip}.`;
+    show('stDone');
+  } catch (e) {
+    show(lastList);
+    setupMsg(e.message);
+  }
+}
+
+function openSetup() {
+  setupMsg('');
   $('#name').value = store.get('name', '');
   $('#wakeOpt').checked = cfg.wake;
   $('#hapticOpt').checked = cfg.haptic;
-  updateCertLink();
+  if (!$('#setup').open) $('#setup').showModal();
+  if (validIp(cfg.ip) && cfg.token) {
+    $('#doneText').textContent = `Paired with the TV at ${cfg.ip}.`;
+    show('stDone');
+  } else {
+    startSearch();
+  }
 }
-function updateCertLink() {
-  const ip = $('#ip').value.trim();
-  const a = $('#certLink');
-  a.href = validIp(ip) ? `https://${ip}:8002/` : '#';
-  a.style.pointerEvents = validIp(ip) ? '' : 'none';
-}
-function saveSetup() {
-  const ip = $('#ip').value.trim();
-  const name = $('#name').value.trim();
-  if (ip !== cfg.ip || (name || DEFAULT_NAME) !== cfg.name) tv.close();
-  store.set('ip', ip);
-  store.set('name', name);
-  store.set('wake', $('#wakeOpt').checked);
-  store.set('haptic', $('#hapticOpt').checked);
-  updateCertLink();
-  updateWakeLock();
-  refreshStatus();
-}
+
 function refreshStatus() {
-  if (!validIp(cfg.ip)) setStatus('', 'Not set up');
-  else if (!cfg.token) setStatus('', 'Not paired');
+  if (!validIp(cfg.ip) || !cfg.token) setStatus('', 'Not connected · tap to set up');
   else if (!(tv.ws && tv.ws.readyState === WebSocket.OPEN)) setStatus('off', 'Not connected');
 }
 
-$('#ip').addEventListener('input', updateCertLink);
-['#ip', '#name', '#wakeOpt', '#hapticOpt'].forEach((s) => $(s).addEventListener('change', saveSetup));
-$('#scanBtn').addEventListener('click', scan);
-$('#pairBtn').addEventListener('click', async () => {
-  saveSetup();
-  if (!validIp(cfg.ip)) return setupMsg('Enter the TV IP address first.', 'bad');
-  tv.close();
-  const btn = $('#pairBtn'); btn.disabled = true;
-  setupMsg(cfg.token ? 'Connecting…' : 'Look at the TV and choose Allow (about 30 seconds)…');
-  try {
-    await tv.connect({ pairing: true });
-    setupMsg('Paired. You can close this and use the remote.', 'good');
-  } catch (e) { setupMsg(e.message, 'bad'); }
-  finally { btn.disabled = false; }
-});
-$('#forgetBtn').addEventListener('click', () => {
-  cfg.token = ''; tv.close(); refreshStatus();
-  setupMsg('Pairing removed from this device.');
-});
-$('#setupBtn').addEventListener('click', () => { fillSetup(); setupMsg(''); $('#setup').showModal(); });
+document.querySelectorAll('#setup .rescan').forEach((b) => b.addEventListener('click', startSearch));
+$('#askPermission').addEventListener('click', askPermission);
+$('#manualConnect').addEventListener('click', () => connectTo($('#ip').value.trim()));
+$('#ip').addEventListener('keydown', (e) => { if (e.key === 'Enter') connectTo($('#ip').value.trim()); });
+$('#certRetry').addEventListener('click', () => connectTo(cfg.ip));
+$('#changeTv').addEventListener('click', () => { cfg.token = ''; tv.close(); refreshStatus(); startSearch(); });
+$('#doneClose').addEventListener('click', () => $('#setup').close());
+$('#closeSetup').addEventListener('click', () => $('#setup').close());
+$('#name').addEventListener('change', () => { tv.close(); store.set('name', $('#name').value.trim()); refreshStatus(); });
+$('#wakeOpt').addEventListener('change', () => { store.set('wake', $('#wakeOpt').checked); updateWakeLock(); });
+$('#hapticOpt').addEventListener('change', () => store.set('haptic', $('#hapticOpt').checked));
+$('#setupBtn').addEventListener('click', openSetup);
 $('#statusBtn').addEventListener('click', () => {
-  if (cfg.token) tv.connect().catch((e) => toast(e.message));
-  else { fillSetup(); $('#setup').showModal(); }
+  if (validIp(cfg.ip) && cfg.token) tv.connect().catch((e) => toast(e.message));
+  else openSetup();
 });
-$('#setup').addEventListener('close', () => { saveSetup(); if (cfg.token) tv.connect().catch(() => {}); });
+$('#setup').addEventListener('close', () => { refreshStatus(); if (cfg.token) tv.connect().catch(() => {}); });
 
 // ---------- start ----------
-fillSetup();
 refreshStatus();
 updateWakeLock();
-if (!validIp(cfg.ip) || !cfg.token) $('#setup').showModal();
+if (!validIp(cfg.ip) || !cfg.token) openSetup();
 else tv.connect().catch(() => {});
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
