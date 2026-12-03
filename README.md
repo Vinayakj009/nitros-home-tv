@@ -2,13 +2,15 @@
 
 A phone remote for Samsung Smart TVs (Tizen, 2016+) that runs entirely in the browser. No server.
 
-- D-pad, OK, Back, Home, Play, Pause, Volume −/+, Mute. Arrow and volume keys repeat while held.
-- Keeps the screen awake while the app is open (Screen Wake Lock API).
-- Setup asks for Chrome's local network access first, then searches the Wi-Fi (port 8001 on the local /24) for Samsung TVs. Tap a TV to pair. The IP box only appears if no TV is found.
-- **Apps**: one-tap launch for common apps (YouTube, Netflix, Prime Video, JioHotstar…), add your own by app ID, or "Load list from TV" on models that report installed apps.
-- Installable (manifest + service worker). Pairing is stored in this browser only.
+- Three tabs: **Remote**, **Schedules**, **Routines**.
+- Remote: Power, Back, Home, D-pad, OK, Play, Pause, Volume −/+, Mute, and a scrollable bar of apps (Crunchyroll, Netflix, JioHotstar, YouTube, Prime Video, plus All apps). Arrow and volume keys repeat while held.
+- **Record** a routine: tap Record, use the remote, tap Stop and name it. Taps and the pauses between them are replayed. Routines can be played, renamed, trimmed (remove steps, change waits) or deleted.
+- **Schedules**: any number of schedules, each a list of named timers that run one after another. Drag the ⠿ handle to reorder. When a timer ends it plays a sound (built-in beep or a voice clip you record) and can run a routine. Start, pause/resume and stop; the running timer shows on every tab and survives reopening the app.
+- Keeps the screen awake while the app is open (Screen Wake Lock API). Timers only run while the app is open.
+- Setup asks for Chrome's local network access, then searches the Wi-Fi for Samsung TVs. Tap one to pair. If the TV later gets a new IP, the app finds it again and reuses the pairing.
+- Installable (manifest + service worker). Everything is stored in this browser only.
 
-Desktop keys: arrows, Enter, Backspace/Esc = Back, H = Home, P = Play, K = Pause.
+Desktop keys (Remote tab): arrows, Enter, Backspace/Esc = Back, H = Home, P = Play, K = Pause.
 
 ## How it talks to the TV
 

@@ -21,12 +21,30 @@
     <button id="setupBtn" class="icon-btn" aria-label="Settings">⚙</button>
   </header>
 
+  <nav class="tabs" role="tablist">
+    <button role="tab" class="tab" data-tab="remote" aria-selected="true">Remote</button>
+    <button role="tab" class="tab" data-tab="schedules" aria-selected="false">Schedules</button>
+    <button role="tab" class="tab" data-tab="routines" aria-selected="false">Routines</button>
+  </nav>
+
+  <!-- Shown on every tab while a schedule or routine is running -->
+  <div id="nowBar" class="now-bar" hidden>
+    <div class="now-info">
+      <span id="nowTitle" class="now-title"></span>
+      <span id="nowSub" class="now-sub"></span>
+    </div>
+    <span id="nowTime" class="now-time"></span>
+    <button type="button" id="nowPause" class="round-btn" aria-label="Pause">❚❚</button>
+    <button type="button" id="nowStop" class="round-btn" aria-label="Stop">■</button>
+  </div>
+
   <!-- Remote -->
-  <main id="remote" class="remote">
+  <main id="tab-remote" class="panel remote" role="tabpanel">
     <div class="row top">
+      <button class="key small power" data-key="KEY_POWER" aria-label="Power">⏻<span>Power</span></button>
       <button class="key small" data-key="KEY_RETURN" aria-label="Back">↩<span>Back</span></button>
       <button class="key small" data-key="KEY_HOME" aria-label="Home">⌂<span>Home</span></button>
-      <button class="key small" id="appsBtn" aria-label="Apps">▦<span>Apps</span></button>
+      <button class="key small rec" id="recBtn" aria-label="Record a routine" aria-pressed="false"><i class="rec-dot"></i><span id="recLabel">Record</span></button>
     </div>
 
     <div class="dpad">
@@ -47,7 +65,105 @@
       <button class="key" data-key="KEY_MUTE" aria-label="Mute">🔇<span>Mute</span></button>
       <button class="key" data-key="KEY_VOLUP" data-repeat aria-label="Volume up">+<span>Vol</span></button>
     </div>
+
+    <div id="appBar" class="app-bar" aria-label="Apps"></div>
   </main>
+
+  <!-- Schedules -->
+  <section id="tab-schedules" class="panel page" role="tabpanel" hidden>
+    <div class="page-head">
+      <h2>Schedules</h2>
+      <button type="button" class="pill primary" id="addSchedule">+ New schedule</button>
+    </div>
+    <p class="hint">Timers in a schedule run one after another. When a timer ends, its sound plays and its routine runs.</p>
+    <div id="scheduleList" class="card-list"></div>
+
+    <div class="page-head sub">
+      <h3>Sounds</h3>
+      <button type="button" class="pill" id="addSound">🎙 Record a sound</button>
+    </div>
+    <div id="soundList" class="simple-list"></div>
+  </section>
+
+  <!-- Routines -->
+  <section id="tab-routines" class="panel page" role="tabpanel" hidden>
+    <div class="page-head"><h2>Routines</h2></div>
+    <p class="hint">Record one with the <b>Record</b> button on the Remote tab. Your taps and the pauses between them are played back.</p>
+    <div id="routineList" class="card-list"></div>
+  </section>
+
+  <!-- Name a new routine -->
+  <dialog id="saveRoutine">
+    <form class="sheet" method="dialog" id="saveRoutineForm">
+      <h2>Save routine</h2>
+      <p class="hint" id="saveRoutineInfo"></p>
+      <label>Name <input id="routineName" autocomplete="off" placeholder="e.g. Open Netflix kids profile" required></label>
+      <div class="actions end">
+        <button type="button" id="saveRoutineCancel">Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Edit a routine -->
+  <dialog id="editRoutine">
+    <form class="sheet" method="dialog" id="editRoutineForm">
+      <h2>Edit routine</h2>
+      <label>Name <input id="editRoutineName" autocomplete="off" required></label>
+      <p class="hint">Wait = seconds before that step.</p>
+      <ol id="stepList" class="step-list"></ol>
+      <div class="actions end">
+        <button type="button" class="danger" id="editRoutineDelete">Delete</button>
+        <span class="spacer"></span>
+        <button type="button" id="editRoutineCancel">Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Add / edit a timer -->
+  <dialog id="timerDlg">
+    <form class="sheet" method="dialog" id="timerForm">
+      <h2 id="timerDlgTitle">Timer</h2>
+      <label>Name <input id="timerName" autocomplete="off" placeholder="e.g. Cartoons" required></label>
+      <div class="dur">
+        <label>Hours <input id="timerH" type="number" min="0" max="23" inputmode="numeric" value="0"></label>
+        <label>Minutes <input id="timerM" type="number" min="0" max="59" inputmode="numeric" value="10"></label>
+        <label>Seconds <input id="timerS" type="number" min="0" max="59" inputmode="numeric" value="0"></label>
+      </div>
+      <label>When it ends, play
+        <select id="timerSound"></select>
+      </label>
+      <label>and run routine
+        <select id="timerRoutine"></select>
+      </label>
+      <div class="actions end">
+        <button type="button" class="danger" id="timerDelete">Delete</button>
+        <span class="spacer"></span>
+        <button type="button" id="timerCancel">Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Record a voice clip -->
+  <dialog id="soundDlg">
+    <form class="sheet" method="dialog" id="soundForm">
+      <h2>Record a sound</h2>
+      <p class="hint">Say something like "Time's up, TV off now!". It plays when a timer ends.</p>
+      <div class="rec-row">
+        <button type="button" class="pill primary" id="micBtn">● Start recording</button>
+        <span id="micTime" class="now-time"></span>
+      </div>
+      <audio id="micPreview" controls hidden></audio>
+      <label>Name <input id="soundName" autocomplete="off" placeholder="e.g. Time's up" required></label>
+      <p id="soundMsg" class="msg bad" role="status"></p>
+      <div class="actions end">
+        <button type="button" id="soundCancel">Cancel</button>
+        <button type="submit" class="primary" id="soundSave" disabled>Save</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- Setup -->
   <dialog id="setup">
@@ -126,7 +242,7 @@
     </div>
   </dialog>
 
-  <!-- Apps -->
+  <!-- All apps -->
   <dialog id="apps">
     <div class="sheet">
       <div class="sheet-head">
@@ -138,14 +254,13 @@
 
       <details id="addAppBox">
         <summary>Add an app</summary>
-        <label>Name <input id="newAppName" autocomplete="off" placeholder="e.g. Hotstar"></label>
-        <label>App ID <input id="newAppId" autocomplete="off" placeholder="e.g. 3201601007250"></label>
-        <p class="hint">Samsung app IDs are listed online (search "Samsung Tizen app ID" plus the app name).</p>
+        <label>Name <input id="newAppName" autocomplete="off" placeholder="e.g. Sony LIV"></label>
+        <label>App ID <input id="newAppId" autocomplete="off" placeholder="e.g. 3201711015117"></label>
+        <p class="hint">Find the ID on <a href="https://www.samsung.com/in/tvs/smart-tv/samsung-tv-apps/" target="_blank" rel="noopener">Samsung's TV apps page</a>: search the app, open it, and copy the number after <i>appId=</i> in the address.</p>
         <div class="actions"><button type="button" class="primary" id="addAppBtn">Add</button></div>
       </details>
 
       <div class="actions end">
-        <button type="button" id="loadApps">Load list from TV</button>
         <button type="button" id="closeApps">Close</button>
       </div>
     </div>

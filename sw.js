@@ -1,5 +1,5 @@
 // Caches the app shell so the remote opens instantly and works offline (the TV is on the LAN anyway).
-const CACHE = 'tv-remote-v7';
+const CACHE = 'tv-remote-v8';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
